@@ -217,6 +217,7 @@ function Header({ cartCount, onOpenCart, onAdd }) {
   const [results, setResults] = useState(null); // { q, items } or { q, error: true }
   const [showResults, setShowResults] = useState(false);
   const searchRef = useRef(null);
+  const headerRef = useRef(null);
 
   // live product search (debounced, cancels stale requests)
   useEffect(() => {
@@ -260,8 +261,15 @@ function Header({ cartCount, onOpenCart, onAdd }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => e.key === "Escape" && setOpen(false);
+    const onDown = (e) => {
+      if (!headerRef.current?.contains(e.target)) setOpen(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
   }, [open]);
 
   const q = query.trim();
@@ -269,7 +277,7 @@ function Header({ cartCount, onOpenCart, onAdd }) {
   const current = results && results.q === q ? results : null;
 
   return (
-    <header className={`nk-header${stuck ? " is-stuck" : ""}`}>
+    <header ref={headerRef} className={`nk-header${stuck ? " is-stuck" : ""}`}>
       <div className="nk-wrap nk-header-row">
         <button
           type="button"
@@ -320,7 +328,10 @@ function Header({ cartCount, onOpenCart, onAdd }) {
                   setQuery(e.target.value);
                   setShowResults(true);
                 }}
-                onFocus={() => setShowResults(true)}
+                onFocus={() => {
+                  setShowResults(true);
+                  setOpen(false);
+                }}
               />
             </form>
 
@@ -483,7 +494,7 @@ function ProductGrid({ view, products, loading, liked, onToggleWish, onAdd, onSh
         )}
       </div>
 
-      <div className={`nk-products nk-scroll${loading ? " is-loading" : ""}`} aria-busy={loading}>
+      <div className={`nk-products nk-scroll${featured ? "" : " is-grid"}${loading ? " is-loading" : ""}`} aria-busy={loading}>
         {products.map((p) => {
           const isLiked = liked.has(p.id);
           return (
@@ -1493,6 +1504,9 @@ const CSS = `
 }
 
 @media (max-width: 960px) {
+  .nk-announce-row { grid-template-columns: 1fr; justify-items: center; }
+  .nk-announce-main { grid-column: 1; }
+  .nk-announce .nk-announce-side { display: none; }
   .nk-header-row {
     grid-template-columns: auto 1fr auto;
     grid-template-areas: "burger logo icons" "search search search";
@@ -1503,11 +1517,14 @@ const CSS = `
   .nk-tools { display: contents; }
   .nk-search-wrap { grid-area: search; }
   .nk-search { width: 100%; }
-  .nk-results { width: 100%; }
+  .nk-results { width: 100%; max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+  /* clear the taller two-row sticky header when jumping to a section */
+  .nk-section, .nk-promos { scroll-margin-top: 108px; }
   .nk-icons { grid-area: icons; }
   .nk-nav {
     position: absolute; top: 100%; left: 0; right: 0;
-    display: none; flex-direction: column; align-items: stretch; gap: 0;
+    display: none; flex-direction: column; align-items: stretch; justify-self: stretch; gap: 0;
+    max-height: calc(100vh - 100% - 48px); max-height: calc(100dvh - 100% - 48px); overflow-y: auto;
     padding: 6px var(--gutter) 16px;
     background: #fbfaf8; border-bottom: 1px solid var(--line);
     box-shadow: 0 24px 40px -26px rgba(45, 35, 34, .4);
@@ -1520,11 +1537,25 @@ const CSS = `
   .nk-cats, .nk-products {
     grid-template-columns: none; grid-auto-flow: column;
     overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
-    padding-bottom: 6px;
+    /* run to the screen edge so cards slide off it instead of being cut short */
+    margin-inline: calc(-1 * var(--gutter)); padding: 4px var(--gutter) 6px;
+    scroll-padding-inline: var(--gutter);
   }
   .nk-cats { grid-auto-columns: 112px; }
   .nk-cat { scroll-snap-align: start; }
   .nk-products { grid-auto-columns: calc((100% - 2 * 14px) / 3); gap: 14px; }
+  /* category and "all" listings are for browsing: a normal grid, not a carousel */
+  .nk-products.is-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; row-gap: 24px;
+    margin-inline: 0; padding-inline: 0; overflow: visible;
+  }
+
+  /* finger-sized controls; 16px inputs stop iOS zooming in on focus */
+  .nk-search input, .nk-band-form input, .nk-checkout-fields input { font-size: 16px; }
+  .nk-iconbtn, .nk-wish, .nk-result-add, .nk-socials a { width: 44px; height: 44px; }
+  .nk-viewall { min-height: 44px; margin-block: -10px; }
+  .nk-stepper button, .nk-line-remove { width: 40px; height: 40px; }
+  .nk-foot-col a { padding: 11px 0; }
 
   .nk-reviews { grid-template-columns: 1fr; }
   .nk-band-row { flex-wrap: wrap; }
@@ -1544,15 +1575,19 @@ const CSS = `
   .nk-hero-badge { top: 8%; right: 5%; width: 104px; font-size: 17px; }
   .nk-promos { grid-template-columns: 1fr; }
   .nk-products { grid-auto-columns: 62%; }
+  .nk-products.is-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {
-  .nk-announce-row { grid-template-columns: 1fr; justify-items: center; padding-block: 8px; }
-  .nk-announce-main { grid-column: 1; }
-  .nk-announce .nk-announce-extra, .nk-announce .nk-announce-side { display: none; }
+  .nk-announce-row { padding-block: 8px; }
+  .nk-announce .nk-announce-extra { display: none; }
+  .nk-header-row { column-gap: 8px; }
   .nk-logo-word { font-size: 16px; letter-spacing: .26em; margin-right: -.26em; }
   .nk-head { align-items: flex-start; }
-  .nk-head .nk-viewall { margin-top: 6px; }
+  .nk-head .nk-viewall { margin-block: -5px; }
+  .nk-hero-ctas { gap: 10px; margin-top: 24px; }
+  .nk-hero-ctas .nk-btn { flex: 1 1 auto; padding: 0 16px; }
+  .nk-wish { top: 6px; right: 6px; }
   .nk-promo { flex-direction: column; align-items: stretch; min-height: 0; padding: 0; }
   .nk-promo > img, .nk-promo-sale > img {
     position: static; width: 100%; height: 190px;
@@ -1562,9 +1597,31 @@ const CSS = `
   .nk-promo-new::after { display: none; }
   .nk-promo-copy { max-width: none; padding: 18px 22px 24px; }
   .nk-promo-note { display: none; }
-  .nk-perks { grid-template-columns: 1fr; }
-  .nk-foot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .nk-foot-bottom { flex-direction: column; }
+  .nk-perks { gap: 24px 16px; }
+  .nk-perk { flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+  .nk-perk-icon { width: 54px; height: 54px; }
+  .nk-review { gap: 14px; padding: 18px; }
+  .nk-review > img { width: 52px; height: 52px; }
+  .nk-band-icon { width: 40px; height: 40px; }
+  .nk-band-form { flex-basis: 100%; min-width: 0; }
+  .nk-band-form input { width: 0; padding: 0 8px 0 14px; }
+  .nk-band-form button { padding: 0 20px; }
+  .nk-foot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .nk-foot-brand { flex-direction: column; }
+  .nk-foot-note { grid-column: auto; place-self: center; }
+  .nk-foot-note p { font-size: clamp(17px, 5.4vw, 22px); }
+  .nk-foot-note .nk-sprig { display: none; }
+  .nk-foot-bottom { flex-direction: column; align-items: center; text-align: center; }
+  .nk-drawer-head { padding-left: 16px; }
+  .nk-drawer-body { padding: 16px; }
+  .nk-drawer-foot { padding: 12px 16px 16px; }
+}
+
+/* landscape phones: scroll the whole bag so the checkout form can't squeeze out the items */
+@media (max-height: 560px) {
+  .nk-drawer { overflow-y: auto; }
+  .nk-drawer-head { position: sticky; top: 0; z-index: 1; background: var(--cream); }
+  .nk-drawer-body { flex: 1 0 auto; overflow: visible; }
 }
 
 @media (prefers-reduced-motion: reduce) {
